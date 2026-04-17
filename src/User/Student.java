@@ -19,6 +19,10 @@ public class Student {
         return surname;
     }
 
+    /**
+     * Backward-compatible alias for older callers.
+     */
+    @Deprecated
     public String getCinsiyet() {
         return gender;
     }

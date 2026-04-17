@@ -25,7 +25,7 @@ import java.util.UUID;
 public class DataService {
     private static final String DATA_DIR = "grade-calculator-data";
     private static final String SEMESTERS_DIR = "semesters";
-    private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
+    private static final DateTimeFormatter ISO_DATE_TIME_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private final Path baseDir;
     private final Path semestersDir;
@@ -53,26 +53,26 @@ public class DataService {
     }
 
     public List<SemesterRecord> listSavedSemesters() {
-        List<SemesterRecord> list = new ArrayList<>();
+        List<SemesterRecord> savedRecords = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(semestersDir, "*.json")) {
-            for (Path p : stream) {
+            for (Path semesterFilePath : stream) {
                 try {
-                    list.add(load(p));
+                    savedRecords.add(load(semesterFilePath));
                 } catch (Exception ignored) {}
             }
         } catch (IOException ignored) {}
-        list.sort((a, b) -> {
-            LocalDateTime ta = a.getCreatedAt();
-            LocalDateTime tb = b.getCreatedAt();
-            return tb != null && ta != null ? tb.compareTo(ta) : 0;
+        savedRecords.sort((leftRecord, rightRecord) -> {
+            LocalDateTime leftCreatedAt = leftRecord.getCreatedAt();
+            LocalDateTime rightCreatedAt = rightRecord.getCreatedAt();
+            return rightCreatedAt != null && leftCreatedAt != null ? rightCreatedAt.compareTo(leftCreatedAt) : 0;
         });
-        return list;
+        return savedRecords;
     }
 
-    public void delete(String id) {
+    public void delete(String recordId) {
         try {
-            Path p = semestersDir.resolve(id + ".json");
-            if (Files.exists(p)) Files.delete(p);
+            Path semesterFilePath = semestersDir.resolve(recordId + ".json");
+            if (Files.exists(semesterFilePath)) Files.delete(semesterFilePath);
         } catch (IOException ignored) {}
     }
 
@@ -80,8 +80,8 @@ public class DataService {
     public void writeFullBackup(Path path) throws IOException {
         SemesterBackupFile backup = new SemesterBackupFile();
         backup.schemaVersion = 1;
-        for (SemesterRecord r : listSavedSemesters()) {
-            backup.semesters.add(toDto(r));
+        for (SemesterRecord semesterRecord : listSavedSemesters()) {
+            backup.semesters.add(toDto(semesterRecord));
         }
         Files.writeString(path, gson.toJson(backup), StandardCharsets.UTF_8);
     }
@@ -97,8 +97,8 @@ public class DataService {
             throw new IOException("Invalid or empty backup file.");
         }
         Map<String, String> keyToId = new HashMap<>();
-        for (SemesterRecord r : listSavedSemesters()) {
-            keyToId.put(semesterStudentKey(r), r.getId());
+        for (SemesterRecord existingRecord : listSavedSemesters()) {
+            keyToId.put(semesterStudentKey(existingRecord), existingRecord.getId());
         }
 
         int added = 0;
@@ -109,13 +109,13 @@ public class DataService {
                 dto.lessons = new ArrayList<>();
             }
 
-            String key = semesterStudentKey(dto);
+            String recordKey = semesterStudentKey(dto);
             boolean backupIdExists = dto.id != null && !dto.id.isBlank()
                     && Files.exists(semestersDir.resolve(dto.id + ".json"));
 
             String targetId;
-            if (keyToId.containsKey(key)) {
-                targetId = keyToId.get(key);
+            if (keyToId.containsKey(recordKey)) {
+                targetId = keyToId.get(recordKey);
                 updated++;
             } else if (backupIdExists) {
                 targetId = dto.id;
@@ -138,17 +138,17 @@ public class DataService {
 
     /** Builds a normalized key from semester + student name to detect duplicates reliably. */
     private static String semesterStudentKey(SaveDataDto dto) {
-        String sem = dto.semesterName != null ? dto.semesterName.trim().toLowerCase(Locale.ROOT) : "";
-        String n = dto.studentName != null ? dto.studentName.trim().toLowerCase(Locale.ROOT) : "";
-        String s = dto.studentSurname != null ? dto.studentSurname.trim().toLowerCase(Locale.ROOT) : "";
-        return sem + "|" + n + "|" + s;
+        String normalizedSemesterName = dto.semesterName != null ? dto.semesterName.trim().toLowerCase(Locale.ROOT) : "";
+        String normalizedStudentName = dto.studentName != null ? dto.studentName.trim().toLowerCase(Locale.ROOT) : "";
+        String normalizedStudentSurname = dto.studentSurname != null ? dto.studentSurname.trim().toLowerCase(Locale.ROOT) : "";
+        return normalizedSemesterName + "|" + normalizedStudentName + "|" + normalizedStudentSurname;
     }
 
-    private static String semesterStudentKey(SemesterRecord r) {
-        String sem = r.getSemesterName() != null ? r.getSemesterName().trim().toLowerCase(Locale.ROOT) : "";
-        String n = r.getStudent().getName() != null ? r.getStudent().getName().trim().toLowerCase(Locale.ROOT) : "";
-        String s = r.getStudent().getSurname() != null ? r.getStudent().getSurname().trim().toLowerCase(Locale.ROOT) : "";
-        return sem + "|" + n + "|" + s;
+    private static String semesterStudentKey(SemesterRecord record) {
+        String normalizedSemesterName = record.getSemesterName() != null ? record.getSemesterName().trim().toLowerCase(Locale.ROOT) : "";
+        String normalizedStudentName = record.getStudent().getName() != null ? record.getStudent().getName().trim().toLowerCase(Locale.ROOT) : "";
+        String normalizedStudentSurname = record.getStudent().getSurname() != null ? record.getStudent().getSurname().trim().toLowerCase(Locale.ROOT) : "";
+        return normalizedSemesterName + "|" + normalizedStudentName + "|" + normalizedStudentSurname;
     }
 
     public static final class ImportStats {
@@ -165,57 +165,57 @@ public class DataService {
         }
     }
 
-    private SaveDataDto toDto(SemesterRecord r) {
+    private SaveDataDto toDto(SemesterRecord record) {
         SaveDataDto dto = new SaveDataDto();
-        dto.id = r.getId();
-        dto.semesterName = r.getSemesterName();
-        dto.studentName = r.getStudent().getName();
-        dto.studentSurname = r.getStudent().getSurname();
-        dto.studentGender = r.getStudent().getGender();
-        dto.gpa = r.getGpa();
-        dto.outOfHundred = r.getOutOfHundred();
-        dto.createdAt = r.getCreatedAt() != null ? r.getCreatedAt().format(ISO) : null;
-        if (r.getLessons() != null) {
-            for (Lessons l : r.getLessons()) {
-                SaveDataDto.LessonDto ld = new SaveDataDto.LessonDto();
-                ld.name = l.getName();
-                ld.credits = l.getCredits();
-                ld.grade = l.getGrade();
-                ld.numOfExams = l.getNumOfExams();
-                ld.examWeightsSummary = l.getExamWeightsSummary();
-                dto.lessons.add(ld);
+        dto.id = record.getId();
+        dto.semesterName = record.getSemesterName();
+        dto.studentName = record.getStudent().getName();
+        dto.studentSurname = record.getStudent().getSurname();
+        dto.studentGender = record.getStudent().getGender();
+        dto.gpa = record.getGpa();
+        dto.outOfHundred = record.getOutOfHundred();
+        dto.createdAt = record.getCreatedAt() != null ? record.getCreatedAt().format(ISO_DATE_TIME_FORMAT) : null;
+        if (record.getLessons() != null) {
+            for (Lessons lesson : record.getLessons()) {
+                SaveDataDto.LessonDto lessonDto = new SaveDataDto.LessonDto();
+                lessonDto.name = lesson.getName();
+                lessonDto.credits = lesson.getCredits();
+                lessonDto.grade = lesson.getGrade();
+                lessonDto.examCount = lesson.getExamCount();
+                lessonDto.examWeightsSummary = lesson.getExamWeightsSummary();
+                dto.lessons.add(lessonDto);
             }
         }
         return dto;
     }
 
     private SemesterRecord fromDto(SaveDataDto dto) {
-        SemesterRecord r = new SemesterRecord();
-        r.setId(dto.id);
-        r.setSemesterName(dto.semesterName != null ? dto.semesterName : "");
-        String sn = dto.studentName != null ? dto.studentName : "";
-        String ss = dto.studentSurname != null ? dto.studentSurname : "";
-        String sg = dto.studentGender != null ? dto.studentGender : "";
-        r.setStudent(new Student(sn, ss, sg));
-        r.setGpa(dto.gpa);
-        r.setOutOfHundred(dto.outOfHundred);
+        SemesterRecord record = new SemesterRecord();
+        record.setId(dto.id);
+        record.setSemesterName(dto.semesterName != null ? dto.semesterName : "");
+        String studentName = dto.studentName != null ? dto.studentName : "";
+        String studentSurname = dto.studentSurname != null ? dto.studentSurname : "";
+        String studentGender = dto.studentGender != null ? dto.studentGender : "";
+        record.setStudent(new Student(studentName, studentSurname, studentGender));
+        record.setGpa(dto.gpa);
+        record.setOutOfHundred(dto.outOfHundred);
         if (dto.createdAt != null) {
             try {
-                r.setCreatedAt(LocalDateTime.parse(dto.createdAt, ISO));
+                record.setCreatedAt(LocalDateTime.parse(dto.createdAt, ISO_DATE_TIME_FORMAT));
             } catch (Exception ignored) {}
         }
-        List<Lessons> lessons = new ArrayList<>();
+        List<Lessons> parsedLessons = new ArrayList<>();
         if (dto.lessons != null) {
-            for (SaveDataDto.LessonDto ld : dto.lessons) {
-                if (ld == null) continue;
-                Lessons les = new Lessons(ld.name, ld.credits, ld.grade, ld.numOfExams);
-                if (ld.examWeightsSummary != null && !ld.examWeightsSummary.isEmpty()) {
-                    les.setExamWeightsSummary(ld.examWeightsSummary);
+            for (SaveDataDto.LessonDto lessonDto : dto.lessons) {
+                if (lessonDto == null) continue;
+                Lessons lesson = new Lessons(lessonDto.name, lessonDto.credits, lessonDto.grade, lessonDto.examCount);
+                if (lessonDto.examWeightsSummary != null && !lessonDto.examWeightsSummary.isEmpty()) {
+                    lesson.setExamWeightsSummary(lessonDto.examWeightsSummary);
                 }
-                lessons.add(les);
+                parsedLessons.add(lesson);
             }
         }
-        r.setLessons(lessons);
-        return r;
+        record.setLessons(parsedLessons);
+        return record;
     }
 }

@@ -126,11 +126,11 @@ public class GradeCalculatorApp extends Application {
     private void applyTheme() {
         root.getStylesheets().clear();
         String cssFile = currentTheme.getCssFile();
-        String css = tryResolveCss(cssFile);
-        if (css != null) {
-            root.getStylesheets().add(css);
+        String resolvedCssUrl = tryResolveCss(cssFile);
+        if (resolvedCssUrl != null) {
+            root.getStylesheets().add(resolvedCssUrl);
             if (scene != null) scene.getStylesheets().clear();
-            if (scene != null) scene.getStylesheets().add(css);
+            if (scene != null) scene.getStylesheets().add(resolvedCssUrl);
         }
     }
 
@@ -177,7 +177,7 @@ public class GradeCalculatorApp extends Application {
     private void bindSceneWidthLayout(Runnable relayout) {
         clearSceneWidthLayoutListener();
         if (scene == null) return;
-        sceneWidthLayoutListener = (obs, oldW, newW) -> relayout.run();
+        sceneWidthLayoutListener = (observable, oldWidth, newWidth) -> relayout.run();
         scene.widthProperty().addListener(sceneWidthLayoutListener);
         Platform.runLater(relayout);
     }
@@ -211,19 +211,19 @@ public class GradeCalculatorApp extends Application {
     }
 
     private VBox labeledFieldColumn(String labelText, TextField field) {
-        VBox col = new VBox(6);
-        Label lbl = new Label(labelText);
-        lbl.getStyleClass().add("field-label");
-        col.getChildren().addAll(lbl, field);
-        return col;
+        VBox fieldColumn = new VBox(6);
+        Label fieldLabel = new Label(labelText);
+        fieldLabel.getStyleClass().add("field-label");
+        fieldColumn.getChildren().addAll(fieldLabel, field);
+        return fieldColumn;
     }
 
     /** Ensure all text fields stay high-contrast and readable on every theme. */
-    private void applyInputStyle(TextField tf) {
-        if (!tf.getStyleClass().contains("app-input")) {
-            tf.getStyleClass().add("app-input");
+    private void applyInputStyle(TextField textField) {
+        if (!textField.getStyleClass().contains("app-input")) {
+            textField.getStyleClass().add("app-input");
         }
-        tf.setOpacity(1.0);
+        textField.setOpacity(1.0);
     }
 
     // ---------- Home screen ----------
@@ -260,9 +260,9 @@ public class GradeCalculatorApp extends Application {
         themeCombo.setMaxWidth(220);
         themeCombo.setConverter(new javafx.util.StringConverter<AppTheme>() {
             @Override
-            public String toString(AppTheme t) { return t != null ? t.getDisplayName() : ""; }
+            public String toString(AppTheme theme) { return theme != null ? theme.getDisplayName() : ""; }
             @Override
-            public AppTheme fromString(String s) { return null; }
+            public AppTheme fromString(String ignoredInput) { return null; }
         });
         themeCombo.setOnAction(e -> {
             currentTheme = themeCombo.getValue();
@@ -296,19 +296,21 @@ public class GradeCalculatorApp extends Application {
         Runnable applySort = () -> sorted.setComparator(currentHomeComparator(sortCombo.getValue()));
         applySort.run();
 
-        searchField.textProperty().addListener((o, old, text) -> {
-            String q = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
-            filtered.setPredicate(r -> {
-                if (q.isEmpty()) return true;
-                String sem = r.getSemesterName() != null ? r.getSemesterName().toLowerCase(Locale.ROOT) : "";
-                String n = r.getStudent() != null && r.getStudent().getName() != null
-                        ? r.getStudent().getName().toLowerCase(Locale.ROOT) : "";
-                String s = r.getStudent() != null && r.getStudent().getSurname() != null
-                        ? r.getStudent().getSurname().toLowerCase(Locale.ROOT) : "";
-                return sem.contains(q) || n.contains(q) || s.contains(q);
+        searchField.textProperty().addListener((observable, previousValue, searchText) -> {
+            String normalizedQuery = searchText == null ? "" : searchText.trim().toLowerCase(Locale.ROOT);
+            filtered.setPredicate(record -> {
+                if (normalizedQuery.isEmpty()) return true;
+                String normalizedSemesterName = record.getSemesterName() != null ? record.getSemesterName().toLowerCase(Locale.ROOT) : "";
+                String normalizedStudentName = record.getStudent() != null && record.getStudent().getName() != null
+                        ? record.getStudent().getName().toLowerCase(Locale.ROOT) : "";
+                String normalizedStudentSurname = record.getStudent() != null && record.getStudent().getSurname() != null
+                        ? record.getStudent().getSurname().toLowerCase(Locale.ROOT) : "";
+                return normalizedSemesterName.contains(normalizedQuery)
+                        || normalizedStudentName.contains(normalizedQuery)
+                        || normalizedStudentSurname.contains(normalizedQuery);
             });
         });
-        sortCombo.valueProperty().addListener((o, old, v) -> applySort.run());
+        sortCombo.valueProperty().addListener((observable, previousValue, selectedValue) -> applySort.run());
 
         HBox listTools = new HBox(10, searchField, sortCombo);
         listTools.setAlignment(Pos.CENTER_LEFT);
@@ -321,18 +323,18 @@ public class GradeCalculatorApp extends Application {
         listView.setItems(sorted);
         listView.setCellFactory(lv -> new ListCell<>() {
             @Override
-            protected void updateItem(SemesterRecord r, boolean empty) {
-                super.updateItem(r, empty);
-                if (empty || r == null) setText(null);
-                else setText(r.getSemesterName() + " — " + r.getStudent().getName() + " " + r.getStudent().getSurname()
-                        + " — " + String.format("%.2f", r.getOutOfHundred()));
+            protected void updateItem(SemesterRecord record, boolean empty) {
+                super.updateItem(record, empty);
+                if (empty || record == null) setText(null);
+                else setText(record.getSemesterName() + " — " + record.getStudent().getName() + " " + record.getStudent().getSurname()
+                        + " — " + String.format("%.2f", record.getOutOfHundred()));
             }
         });
 
         Button openBtn = iconStackButton("btn-primary", IC_OPEN, "Open", "selected record");
         openBtn.setOnAction(e -> {
-            SemesterRecord sel = listView.getSelectionModel().getSelectedItem();
-            if (sel != null) showLoadedResults(sel);
+            SemesterRecord selectedRecord = listView.getSelectionModel().getSelectedItem();
+            if (selectedRecord != null) showLoadedResults(selectedRecord);
         });
 
         Button newBtn = iconStackButton("btn-primary", IC_NEW, "New", "calculation");
@@ -341,10 +343,10 @@ public class GradeCalculatorApp extends Application {
 
         Button deleteBtn = iconStackButton("btn-secondary", IC_DELETE, "Delete", "selected record");
         deleteBtn.setOnAction(e -> {
-            SemesterRecord sel = listView.getSelectionModel().getSelectedItem();
-            if (sel != null) {
-                dataService.delete(sel.getId());
-                source.remove(sel);
+            SemesterRecord selectedRecord = listView.getSelectionModel().getSelectedItem();
+            if (selectedRecord != null) {
+                dataService.delete(selectedRecord.getId());
+                source.remove(selectedRecord);
             }
         });
 
@@ -371,11 +373,11 @@ public class GradeCalculatorApp extends Application {
         Runnable updateListMeta = () -> {
             int visible = filtered.size();
             int total = source.size();
-            double avg = total == 0 ? 0.0 : source.stream().mapToDouble(SemesterRecord::getOutOfHundred).average().orElse(0.0);
-            listMeta.setText("Shown: " + visible + "/" + total + " • Average: " + String.format(Locale.ROOT, "%.2f", avg));
+            double averageScore = total == 0 ? 0.0 : source.stream().mapToDouble(SemesterRecord::getOutOfHundred).average().orElse(0.0);
+            listMeta.setText("Shown: " + visible + "/" + total + " • Average: " + String.format(Locale.ROOT, "%.2f", averageScore));
         };
-        filtered.addListener((javafx.collections.ListChangeListener<? super SemesterRecord>) c -> updateListMeta.run());
-        source.addListener((javafx.collections.ListChangeListener<? super SemesterRecord>) c -> updateListMeta.run());
+        filtered.addListener((javafx.collections.ListChangeListener<? super SemesterRecord>) change -> updateListMeta.run());
+        source.addListener((javafx.collections.ListChangeListener<? super SemesterRecord>) change -> updateListMeta.run());
         updateListMeta.run();
 
         HBox footerRow = new HBox(16);
@@ -404,7 +406,7 @@ public class GradeCalculatorApp extends Application {
         Comparator<SemesterRecord> byScoreDesc = Comparator.comparingDouble(SemesterRecord::getOutOfHundred).reversed();
         Comparator<SemesterRecord> byScoreAsc = Comparator.comparingDouble(SemesterRecord::getOutOfHundred);
         Comparator<SemesterRecord> bySem = Comparator.comparing(
-                r -> r.getSemesterName() != null ? r.getSemesterName().toLowerCase(Locale.ROOT) : "",
+                record -> record.getSemesterName() != null ? record.getSemesterName().toLowerCase(Locale.ROOT) : "",
                 Comparator.naturalOrder()
         );
         if ("Date (Oldest -> Newest)".equals(mode)) return byDateAsc;
@@ -585,20 +587,20 @@ public class GradeCalculatorApp extends Application {
         VBox lessonCards = new VBox(12);
         lessonCards.getStyleClass().add("lessons-card-list");
 
-        for (int i = 0; i < numLessons; i++) {
-            int row = i + 1;
-            TextField nameF = new TextField();
-            nameF.setPromptText("Up to " + MAX_LESSON_NAME_LENGTH + " characters");
-            applyInputStyle(nameF);
+        for (int lessonIndex = 0; lessonIndex < numLessons; lessonIndex++) {
+            int courseNumber = lessonIndex + 1;
+            TextField courseNameField = new TextField();
+            courseNameField.setPromptText("Up to " + MAX_LESSON_NAME_LENGTH + " characters");
+            applyInputStyle(courseNameField);
 
             // Keep course name field wider than numeric inputs.
-            nameF.setPrefWidth(200);
-            TextField creditF = new TextField();
-            creditF.setPromptText("1-10");
-            creditF.setAlignment(Pos.CENTER);
-            creditF.setPrefWidth(95);
-            applyInputStyle(creditF);
-            creditF.setTextFormatter(new TextFormatter<>(change -> {
+            courseNameField.setPrefWidth(200);
+            TextField creditField = new TextField();
+            creditField.setPromptText("1-10");
+            creditField.setAlignment(Pos.CENTER);
+            creditField.setPrefWidth(95);
+            applyInputStyle(creditField);
+            creditField.setTextFormatter(new TextFormatter<>(change -> {
                 String candidateValue = change.getControlNewText();
                 if (!candidateValue.matches("\\d{0,2}")) return null;
                 if (candidateValue.isEmpty()) return change;
@@ -609,12 +611,12 @@ public class GradeCalculatorApp extends Application {
                     return null;
                 }
             }));
-            TextField examF = new TextField();
-            examF.setPromptText("2 or 3");
-            examF.setAlignment(Pos.CENTER);
-            examF.setPrefWidth(120);
-            applyInputStyle(examF);
-            examF.setTextFormatter(new TextFormatter<>(change -> {
+            TextField examCountField = new TextField();
+            examCountField.setPromptText("2 or 3");
+            examCountField.setAlignment(Pos.CENTER);
+            examCountField.setPrefWidth(120);
+            applyInputStyle(examCountField);
+            examCountField.setTextFormatter(new TextFormatter<>(change -> {
                 String candidateValue = change.getControlNewText();
                 if (!candidateValue.matches("\\d{0,1}")) return null;
                 if (candidateValue.isEmpty()) return change;
@@ -626,29 +628,29 @@ public class GradeCalculatorApp extends Application {
                 }
             }));
 
-            lessonNameFields.add(nameF);
-            creditFields.add(creditF);
-            examCountFields.add(examF);
+            lessonNameFields.add(courseNameField);
+            creditFields.add(creditField);
+            examCountFields.add(examCountField);
 
-            Label rowTitle = new Label("Course " + row);
-            rowTitle.getStyleClass().add("field-label");
+            Label courseLabel = new Label("Course " + courseNumber);
+            courseLabel.getStyleClass().add("field-label");
 
-            VBox nameCol = labeledFieldColumn("Course Name", nameF);
-            VBox creditCol = labeledFieldColumn("Credit", creditF);
-            VBox examCol = labeledFieldColumn("Exam Count", examF);
+            VBox courseNameColumn = labeledFieldColumn("Course Name", courseNameField);
+            VBox creditColumn = labeledFieldColumn("Credit", creditField);
+            VBox examCountColumn = labeledFieldColumn("Exam Count", examCountField);
 
-            nameF.setMinWidth(220);
-            nameF.setMaxWidth(Double.MAX_VALUE);
-            creditF.setMinWidth(120);
-            examF.setMinWidth(140);
+            courseNameField.setMinWidth(220);
+            courseNameField.setMaxWidth(Double.MAX_VALUE);
+            creditField.setMinWidth(120);
+            examCountField.setMinWidth(140);
 
             FlowPane rowFields = new FlowPane();
             rowFields.setHgap(12);
             rowFields.setVgap(10);
             rowFields.setAlignment(Pos.CENTER_LEFT);
-            rowFields.getChildren().addAll(nameCol, creditCol, examCol);
+            rowFields.getChildren().addAll(courseNameColumn, creditColumn, examCountColumn);
 
-            VBox lessonCard = new VBox(8, rowTitle, rowFields);
+            VBox lessonCard = new VBox(8, courseLabel, rowFields);
             lessonCard.getStyleClass().add("input-row-card");
             lessonCards.getChildren().add(lessonCard);
         }
@@ -681,50 +683,50 @@ public class GradeCalculatorApp extends Application {
     }
 
     private void onLessonsNext() {
-        Set<String> names = new HashSet<>();
-        for (int i = 0; i < lessonNameFields.size(); i++) {
-            String name = lessonNameFields.get(i).getText().trim();
-            if (name.isEmpty()) {
+        Set<String> uniqueLessonNames = new HashSet<>();
+        for (int lessonIndex = 0; lessonIndex < lessonNameFields.size(); lessonIndex++) {
+            String lessonName = lessonNameFields.get(lessonIndex).getText().trim();
+            if (lessonName.isEmpty()) {
                 showError("All course names must be filled.");
                 return;
             }
-            if (name.length() > MAX_LESSON_NAME_LENGTH) {
+            if (lessonName.length() > MAX_LESSON_NAME_LENGTH) {
                 showError("Course name can be at most " + MAX_LESSON_NAME_LENGTH + " characters.");
                 return;
             }
-            if (!names.add(name)) {
-                showError("Duplicate course name is not allowed: " + name);
+            if (!uniqueLessonNames.add(lessonName)) {
+                showError("Duplicate course name is not allowed: " + lessonName);
                 return;
             }
-            String creditStr = creditFields.get(i).getText().trim();
-            if (creditStr.isEmpty()) {
+            String creditText = creditFields.get(lessonIndex).getText().trim();
+            if (creditText.isEmpty()) {
                 showError("Credit fields must be filled.");
                 return;
             }
-            int credit;
+            int creditValue;
             try {
-                credit = Integer.parseInt(creditStr);
+                creditValue = Integer.parseInt(creditText);
             } catch (NumberFormatException ex) {
                 showError("Enter a number in credit fields (1-10).");
                 return;
             }
-            if (credit < MIN_CREDIT || credit > MAX_CREDIT) {
+            if (creditValue < MIN_CREDIT || creditValue > MAX_CREDIT) {
                 showError("Credit must be between " + MIN_CREDIT + " and " + MAX_CREDIT + ".");
                 return;
             }
-            String examStr = examCountFields.get(i).getText().trim();
-            if (examStr.isEmpty()) {
+            String examCountText = examCountFields.get(lessonIndex).getText().trim();
+            if (examCountText.isEmpty()) {
                 showError("Exam count fields must be filled.");
                 return;
             }
-            int numExams;
+            int examCountValue;
             try {
-                numExams = Integer.parseInt(examStr);
+                examCountValue = Integer.parseInt(examCountText);
             } catch (NumberFormatException ex) {
                 showError("Exam count must be 2 or 3.");
                 return;
             }
-            if (numExams < MIN_EXAMS || numExams > MAX_EXAMS) {
+            if (examCountValue < MIN_EXAMS || examCountValue > MAX_EXAMS) {
                 showError("Exam count must be 2 or 3.");
                 return;
             }
@@ -982,13 +984,13 @@ public class GradeCalculatorApp extends Application {
             lessonsList.add(lesson);
         }
 
-        double[] totals = Calculator.Calculate(lessonsList);
-        double gpa = totals[0];
+        double[] totals = Calculator.calculateTotals(lessonsList);
+        double gradePointAverage = totals[0];
         double outOfHundred = totals[1];
         if (currentSemesterName.isEmpty()) {
             currentSemesterName = LocalDateTime.now().getYear() + " " + (LocalDateTime.now().getMonthValue() <= 6 ? "Spring" : "Fall");
         }
-        showResultsScreen(gpa, outOfHundred, false);
+        showResultsScreen(gradePointAverage, outOfHundred, false);
     }
 
     // ---------- Results screen (save, PDF, print, chart, insights) ----------
@@ -996,8 +998,8 @@ public class GradeCalculatorApp extends Application {
     private double resultsOutOfHundred;
     private boolean resultsReadOnly;
 
-    private void showResultsScreen(double gpa, double outOfHundred, boolean readOnly) {
-        resultsGpa = gpa;
+    private void showResultsScreen(double gradePointAverage, double outOfHundred, boolean readOnly) {
+        resultsGpa = gradePointAverage;
         resultsOutOfHundred = outOfHundred;
         resultsReadOnly = readOnly;
 
@@ -1026,7 +1028,7 @@ public class GradeCalculatorApp extends Application {
         HBox statsRow = new HBox(16);
         statsRow.setAlignment(Pos.CENTER);
         statsRow.getChildren().addAll(
-                buildStatTile("GPA", String.format("%.2f", gpa)),
+                buildStatTile("GPA", String.format("%.2f", gradePointAverage)),
                 buildStatTile("Out of 100", String.format("%.2f", outOfHundred))
         );
         HBox.setHgrow(statsRow.getChildren().get(0), Priority.ALWAYS);
@@ -1040,19 +1042,19 @@ public class GradeCalculatorApp extends Application {
             semesterNameField.setMaxWidth(280);
             applyInputStyle(semesterNameField);
             semesterNameField.getStyleClass().add("semester-field");
-            semesterNameField.textProperty().addListener((o, old, v) -> currentSemesterName = v.trim());
+            semesterNameField.textProperty().addListener((observable, previousValue, currentValue) -> currentSemesterName = currentValue.trim());
             HBox semesterBox = new HBox(12);
             semesterBox.setAlignment(Pos.CENTER_LEFT);
-            Label semLbl = new Label("Semester");
-            semLbl.getStyleClass().add("field-label");
-            semesterBox.getChildren().addAll(semLbl, semesterNameField);
+            Label semesterLabel = new Label("Semester");
+            semesterLabel.getStyleClass().add("field-label");
+            semesterBox.getChildren().addAll(semesterLabel, semesterNameField);
             card.getChildren().add(semesterBox);
         }
 
         // Compare current average to the latest previous record.
         List<SemesterRecord> allRecords = dataService.listSavedSemesters();
-        Double prevAvg = allRecords.isEmpty() ? null : StatisticsHelper.previousAverage(allRecords, "");
-        String changeText = StatisticsHelper.changeText(outOfHundred, prevAvg);
+        Double previousAverage = allRecords.isEmpty() ? null : StatisticsHelper.previousAverage(allRecords, "");
+        String changeText = StatisticsHelper.changeText(outOfHundred, previousAverage);
         Label changeLabel = new Label(changeText);
         changeLabel.getStyleClass().add("insight-text");
         changeLabel.setWrapText(true);
@@ -1061,12 +1063,13 @@ public class GradeCalculatorApp extends Application {
         // Show top 3 courses by score.
         List<Lessons> top3 = StatisticsHelper.topLessons(lessonsList, 3);
         if (!top3.isEmpty()) {
-            StringBuilder sb = new StringBuilder("Top courses: ");
-            for (int i = 0; i < top3.size(); i++) {
-                if (i > 0) sb.append(", ");
-                sb.append(top3.get(i).getName()).append(" (").append(String.format("%.1f", top3.get(i).getGrade())).append(")");
+            StringBuilder topCoursesText = new StringBuilder("Top courses: ");
+            for (int lessonIndex = 0; lessonIndex < top3.size(); lessonIndex++) {
+                if (lessonIndex > 0) topCoursesText.append(", ");
+                topCoursesText.append(top3.get(lessonIndex).getName()).append(" (")
+                        .append(String.format("%.1f", top3.get(lessonIndex).getGrade())).append(")");
             }
-            Label topLabel = new Label(sb.toString());
+            Label topLabel = new Label(topCoursesText.toString());
             topLabel.getStyleClass().add("insight-text");
             topLabel.setWrapText(true);
             card.getChildren().add(topLabel);
@@ -1078,62 +1081,62 @@ public class GradeCalculatorApp extends Application {
         TableView<ResultRow> table = new TableView<>();
         table.setPlaceholder(new Label("No courses"));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        TableColumn<ResultRow, String> colName = new TableColumn<>("Course");
-        colName.setCellValueFactory(c -> c.getValue().nameProperty());
-        TableColumn<ResultRow, String> colWeights = new TableColumn<>("Weights");
-        colWeights.setCellValueFactory(c -> c.getValue().weightsProperty());
-        colWeights.setPrefWidth(160);
-        TableColumn<ResultRow, String> colCredit = new TableColumn<>("Credit");
-        colCredit.setCellValueFactory(c -> c.getValue().creditProperty());
-        TableColumn<ResultRow, String> colGrade = new TableColumn<>("Score");
-        colGrade.setCellValueFactory(c -> c.getValue().gradeProperty());
-        TableColumn<ResultRow, String> colLetter = new TableColumn<>("Letter");
-        colLetter.setCellValueFactory(c -> c.getValue().letterProperty());
-        table.getColumns().addAll(colName, colWeights, colCredit, colGrade, colLetter);
-        for (Lessons l : lessonsList) {
-            String letter = Calculator.calculateGrade(l.getGrade());
-            String wsum = l.getExamWeightsSummary();
-            if (wsum == null || wsum.isBlank()) {
-                wsum = "—";
+        TableColumn<ResultRow, String> courseNameColumn = new TableColumn<>("Course");
+        courseNameColumn.setCellValueFactory(cellData -> cellData.getValue().nameProperty());
+        TableColumn<ResultRow, String> weightsColumn = new TableColumn<>("Weights");
+        weightsColumn.setCellValueFactory(cellData -> cellData.getValue().weightsProperty());
+        weightsColumn.setPrefWidth(160);
+        TableColumn<ResultRow, String> creditColumn = new TableColumn<>("Credit");
+        creditColumn.setCellValueFactory(cellData -> cellData.getValue().creditProperty());
+        TableColumn<ResultRow, String> scoreColumn = new TableColumn<>("Score");
+        scoreColumn.setCellValueFactory(cellData -> cellData.getValue().gradeProperty());
+        TableColumn<ResultRow, String> letterColumn = new TableColumn<>("Letter");
+        letterColumn.setCellValueFactory(cellData -> cellData.getValue().letterProperty());
+        table.getColumns().addAll(courseNameColumn, weightsColumn, creditColumn, scoreColumn, letterColumn);
+        for (Lessons lesson : lessonsList) {
+            String letter = Calculator.calculateGrade(lesson.getGrade());
+            String weightSummary = lesson.getExamWeightsSummary();
+            if (weightSummary == null || weightSummary.isBlank()) {
+                weightSummary = "—";
             }
-            table.getItems().add(new ResultRow(l.getName(), wsum, String.valueOf((int) l.getCredits()),
-                    String.format("%.2f", l.getGrade()), letter));
+            table.getItems().add(new ResultRow(lesson.getName(), weightSummary, String.valueOf((int) lesson.getCredits()),
+                    String.format("%.2f", lesson.getGrade()), letter));
         }
         table.setPrefHeight(200);
         table.getStyleClass().add("results-table");
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
-        colName.setPrefWidth(170);
-        colWeights.setPrefWidth(190);
-        colCredit.setPrefWidth(90);
-        colGrade.setPrefWidth(95);
-        colLetter.setPrefWidth(90);
+        courseNameColumn.setPrefWidth(170);
+        weightsColumn.setPrefWidth(190);
+        creditColumn.setPrefWidth(90);
+        scoreColumn.setPrefWidth(95);
+        letterColumn.setPrefWidth(90);
 
         VBox lessonCards = new VBox(10);
         lessonCards.getStyleClass().add("lessons-card-list");
-        for (Lessons l : lessonsList) {
-            String letter = Calculator.calculateGrade(l.getGrade());
-            String wsum = l.getExamWeightsSummary();
-            if (wsum == null || wsum.isBlank()) wsum = "-";
+        for (Lessons lesson : lessonsList) {
+            String letter = Calculator.calculateGrade(lesson.getGrade());
+            String weightSummary = lesson.getExamWeightsSummary();
+            if (weightSummary == null || weightSummary.isBlank()) weightSummary = "-";
 
-            Label lessonTitle = new Label(l.getName());
+            Label lessonTitle = new Label(lesson.getName());
             lessonTitle.getStyleClass().add("field-label");
-            Label line1 = new Label(
-                    "Weights: " + wsum
-                    + "  •  Credit: " + (int) l.getCredits()
+            Label detailsLine = new Label(
+                    "Weights: " + weightSummary
+                    + "  •  Credit: " + (int) lesson.getCredits()
             );
-            line1.getStyleClass().addAll("insight-text", "result-card-line");
-            line1.setWrapText(true);
-            Label line2 = new Label(
-                    "Score: " + String.format("%.2f", l.getGrade())
+            detailsLine.getStyleClass().addAll("insight-text", "result-card-line");
+            detailsLine.setWrapText(true);
+            Label scoreLine = new Label(
+                    "Score: " + String.format("%.2f", lesson.getGrade())
             );
-            line2.getStyleClass().addAll("insight-text", "result-card-line");
-            line2.setWrapText(true);
-            Label badge = new Label(letter);
-            badge.getStyleClass().addAll("grade-badge", gradeBadgeClass(letter));
-            HBox line2Row = new HBox(8, line2, badge);
-            line2Row.setAlignment(Pos.CENTER_LEFT);
+            scoreLine.getStyleClass().addAll("insight-text", "result-card-line");
+            scoreLine.setWrapText(true);
+            Label gradeBadge = new Label(letter);
+            gradeBadge.getStyleClass().addAll("grade-badge", gradeBadgeClass(letter));
+            HBox scoreRow = new HBox(8, scoreLine, gradeBadge);
+            scoreRow.setAlignment(Pos.CENTER_LEFT);
 
-            VBox lessonCard = new VBox(6, lessonTitle, line1, line2Row);
+            VBox lessonCard = new VBox(6, lessonTitle, detailsLine, scoreRow);
             lessonCard.getStyleClass().add("input-row-card");
             lessonCards.getChildren().add(lessonCard);
         }
@@ -1148,8 +1151,8 @@ public class GradeCalculatorApp extends Application {
         chart.setTitle(null);
         chart.setLegendVisible(false);
         XYChart.Series<String, Number> series = new XYChart.Series<>();
-        for (Lessons l : lessonsList) {
-            series.getData().add(new XYChart.Data<>(l.getName(), l.getGrade()));
+        for (Lessons lesson : lessonsList) {
+            series.getData().add(new XYChart.Data<>(lesson.getName(), lesson.getGrade()));
         }
         chart.getData().add(series);
         chart.setPrefHeight(240);
@@ -1164,13 +1167,13 @@ public class GradeCalculatorApp extends Application {
             tableChartHost.getChildren().clear();
             boolean wide = scene != null && scene.getWidth() >= WIDE_LAYOUT_MIN_WIDTH;
             if (wide) {
-                HBox row = new HBox(20);
-                VBox left = new VBox(12, tableHeading, table);
-                VBox right = new VBox(12, chartHeading, chart);
-                HBox.setHgrow(left, Priority.ALWAYS);
-                HBox.setHgrow(right, Priority.ALWAYS);
-                row.getChildren().addAll(left, right);
-                tableChartHost.getChildren().add(row);
+                HBox splitLayoutRow = new HBox(20);
+                VBox tablePanel = new VBox(12, tableHeading, table);
+                VBox chartPanel = new VBox(12, chartHeading, chart);
+                HBox.setHgrow(tablePanel, Priority.ALWAYS);
+                HBox.setHgrow(chartPanel, Priority.ALWAYS);
+                splitLayoutRow.getChildren().addAll(tablePanel, chartPanel);
+                tableChartHost.getChildren().add(splitLayoutRow);
             } else {
                 tableChartHost.getChildren().addAll(tableHeading, lessonCards, chartHeading, chart);
             }
@@ -1228,24 +1231,24 @@ public class GradeCalculatorApp extends Application {
     }
 
     private VBox buildStatTile(String caption, String value) {
-        VBox box = new VBox(6);
-        box.setAlignment(Pos.CENTER_LEFT);
-        box.getStyleClass().add("stat-tile");
-        box.setMaxWidth(Double.MAX_VALUE);
+        VBox statTile = new VBox(6);
+        statTile.setAlignment(Pos.CENTER_LEFT);
+        statTile.getStyleClass().add("stat-tile");
+        statTile.setMaxWidth(Double.MAX_VALUE);
         Label captionLabel = new Label(caption.toUpperCase(Locale.ROOT));
         captionLabel.getStyleClass().add("stat-tile-caption");
         Label valueLabel = new Label(value);
         valueLabel.getStyleClass().add("stat-tile-value");
-        box.getChildren().addAll(captionLabel, valueLabel);
-        return box;
+        statTile.getChildren().addAll(captionLabel, valueLabel);
+        return statTile;
     }
 
     private void doSave() {
         if (student == null || lessonsList.isEmpty()) return;
-        String name = currentSemesterName != null && !currentSemesterName.isEmpty()
+        String semesterName = currentSemesterName != null && !currentSemesterName.isEmpty()
                 ? currentSemesterName
                 : (LocalDateTime.now().getYear() + " " + (LocalDateTime.now().getMonthValue() <= 6 ? "Spring" : "Fall"));
-        SemesterRecord record = new SemesterRecord(name, student, lessonsList, resultsGpa, resultsOutOfHundred);
+        SemesterRecord record = new SemesterRecord(semesterName, student, lessonsList, resultsGpa, resultsOutOfHundred);
         try {
             dataService.save(record);
             showInfo("Record saved successfully.");
@@ -1256,15 +1259,15 @@ public class GradeCalculatorApp extends Application {
 
     private void doExportPdf() {
         if (student == null || lessonsList.isEmpty()) return;
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Save PDF");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF", "*.pdf"));
-        java.io.File f = fc.showSaveDialog(stage);
-        if (f == null) return;
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Save PDF");
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF", "*.pdf"));
+        java.io.File selectedFile = fileChooser.showSaveDialog(stage);
+        if (selectedFile == null) return;
         try {
-            Class<?> pdfCls = Class.forName("deneme.service.PdfExportService");
-            Object pdfService = pdfCls.getDeclaredConstructor().newInstance();
-            var exportMethod = pdfCls.getMethod(
+            Class<?> pdfExportServiceClass = Class.forName("deneme.service.PdfExportService");
+            Object pdfExportService = pdfExportServiceClass.getDeclaredConstructor().newInstance();
+            var exportMethod = pdfExportServiceClass.getMethod(
                     "export",
                     Student.class,
                     List.class,
@@ -1273,14 +1276,14 @@ public class GradeCalculatorApp extends Application {
                     String.class,
                     java.nio.file.Path.class
             );
-            exportMethod.invoke(pdfService,
+            exportMethod.invoke(pdfExportService,
                     student,
                     lessonsList,
                     resultsGpa,
                     resultsOutOfHundred,
                     currentSemesterName != null ? currentSemesterName : "Semester",
-                    f.toPath());
-            showInfo("PDF saved: " + f.getAbsolutePath());
+                    selectedFile.toPath());
+            showInfo("PDF saved: " + selectedFile.getAbsolutePath());
         } catch (ClassNotFoundException ex) {
             showError("OpenPDF library was not found for PDF export.");
         } catch (ReflectiveOperationException | RuntimeException ex) {
@@ -1292,23 +1295,23 @@ public class GradeCalculatorApp extends Application {
     }
 
     private void doPrint(Node node) {
-        PrinterJob job = PrinterJob.createPrinterJob();
-        if (job != null && job.showPrintDialog(stage)) {
-            boolean ok = job.printPage(node);
-            if (ok) job.endJob();
+        PrinterJob printerJob = PrinterJob.createPrinterJob();
+        if (printerJob != null && printerJob.showPrintDialog(stage)) {
+            boolean printSucceeded = printerJob.printPage(node);
+            if (printSucceeded) printerJob.endJob();
         }
     }
 
     private void doExportFullBackup() {
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Save backup file");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
-        fc.setInitialFileName("grade-calculator-backup.json");
-        java.io.File f = fc.showSaveDialog(stage);
-        if (f == null) return;
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Save backup file");
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
+        fileChooser.setInitialFileName("grade-calculator-backup.json");
+        java.io.File selectedFile = fileChooser.showSaveDialog(stage);
+        if (selectedFile == null) return;
         try {
-            dataService.writeFullBackup(f.toPath());
-            showInfo("Backup saved:\n" + f.getAbsolutePath());
+            dataService.writeFullBackup(selectedFile.toPath());
+            showInfo("Backup saved:\n" + selectedFile.getAbsolutePath());
         } catch (IOException ex) {
             showError("Could not write backup: " + ex.getMessage());
         }
@@ -1320,17 +1323,17 @@ public class GradeCalculatorApp extends Application {
         confirm.setHeaderText(null);
         confirm.setContentText("If the same semester and student (first/last name) or same record file exists, records are updated; "
                 + "otherwise a new record is added. Continue?");
-        Optional<ButtonType> ans = confirm.showAndWait();
-        if (ans.isEmpty() || ans.get() != ButtonType.OK) return;
+        Optional<ButtonType> confirmationResult = confirm.showAndWait();
+        if (confirmationResult.isEmpty() || confirmationResult.get() != ButtonType.OK) return;
 
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Select backup file");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
-        java.io.File f = fc.showOpenDialog(stage);
-        if (f == null) return;
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Select backup file");
+        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON", "*.json"));
+        java.io.File selectedFile = fileChooser.showOpenDialog(stage);
+        if (selectedFile == null) return;
         try {
-            DataService.ImportStats stats = dataService.importFullBackup(f.toPath());
-            showInfo(stats.summaryMessage());
+            DataService.ImportStats importStats = dataService.importFullBackup(selectedFile.toPath());
+            showInfo(importStats.summaryMessage());
             showHomeScreen();
         } catch (IOException ex) {
             showError("Import failed: " + ex.getMessage());
@@ -1338,13 +1341,13 @@ public class GradeCalculatorApp extends Application {
     }
 
     private void showAbout() {
-        Alert a = new Alert(Alert.AlertType.INFORMATION);
-        a.setTitle("About");
-        a.setHeaderText(AppInfo.NAME);
-        a.setContentText("Version: " + AppInfo.VERSION + "\n\n"
+        Alert aboutDialog = new Alert(Alert.AlertType.INFORMATION);
+        aboutDialog.setTitle("About");
+        aboutDialog.setHeaderText(AppInfo.NAME);
+        aboutDialog.setContentText("Version: " + AppInfo.VERSION + "\n\n"
                 + "Desktop app for grade averages and semester records.\n\n"
                 + "Runtime: Java " + System.getProperty("java.version"));
-        a.showAndWait();
+        aboutDialog.showAndWait();
     }
 
     private void showError(String message) {

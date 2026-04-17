@@ -20,16 +20,16 @@ public class StatisticsHelper {
 
     /** Returns the most recent previous semester average (if any). */
     public static Double previousAverage(List<SemesterRecord> allRecords, String currentId) {
-        List<SemesterRecord> others = allRecords.stream()
-                .filter(r -> !r.getId().equals(currentId))
-                .sorted((a, b) -> {
-                    var ta = a.getCreatedAt();
-                    var tb = b.getCreatedAt();
-                    return (ta != null && tb != null) ? tb.compareTo(ta) : 0;
+        List<SemesterRecord> previousRecords = allRecords.stream()
+                .filter(record -> !record.getId().equals(currentId))
+                .sorted((leftRecord, rightRecord) -> {
+                    var leftCreatedAt = leftRecord.getCreatedAt();
+                    var rightCreatedAt = rightRecord.getCreatedAt();
+                    return (leftCreatedAt != null && rightCreatedAt != null) ? rightCreatedAt.compareTo(leftCreatedAt) : 0;
                 })
                 .limit(1)
                 .collect(Collectors.toList());
-        return others.isEmpty() ? null : others.get(0).getOutOfHundred();
+        return previousRecords.isEmpty() ? null : previousRecords.get(0).getOutOfHundred();
     }
 
     /** Builds user-facing trend text for current vs previous average. */

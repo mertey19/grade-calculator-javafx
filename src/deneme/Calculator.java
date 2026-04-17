@@ -5,52 +5,45 @@ import User.Lessons;
 import java.util.List;
 
 public class Calculator {
-    public static double[] Calculate(List<Lessons> lessons)
-    {
-        double[] totalGrades = new double[2];
-        String grade;
-        double perHundred = 0;
-
-        double totalGrade = 0;
-        double credits = 0;
+    public static double[] calculateTotals(List<Lessons> lessons) {
+        double[] results = new double[2];
+        double weightedGradePoints = 0;
+        double weightedHundredScaleTotal = 0;
+        double totalCredits = 0;
 
         for (Lessons lesson : lessons) {
-            grade = calculateGrade(lesson.getGrade());
-            perHundred += lesson.getGrade()* lesson.getCredits();
-            if (grade.equals("A1")) {
-                totalGrade += lesson.getCredits()*4;
-            }else if (grade.equals("A2")) {
-                totalGrade += lesson.getCredits()*3.75;
-            }else if(grade.equals("A3")) {
-                totalGrade += lesson.getCredits()*3.5;
-            }else if(grade.equals("B1")) {
-                totalGrade += lesson.getCredits()*3.25;
-            }else if(grade.equals("B2")) {
-                totalGrade += lesson.getCredits()*3.0;
-            }else if(grade.equals("B3")) {
-                totalGrade += lesson.getCredits()*2.75;
-            }else if(grade.equals("C1")) {
-                totalGrade += lesson.getCredits()*2.5;
-            }else if(grade.equals("C2")) {
-                totalGrade += lesson.getCredits()*2.25;
-            }else if(grade.equals("C3")) {
-                totalGrade += lesson.getCredits()*2.0;
-            }else if(grade.equals("D")) {
-                totalGrade += lesson.getCredits()*1.75;
-            }else if(grade.equals("F")) {
-                totalGrade += lesson.getCredits()*0;
-            }
-            credits += lesson.getCredits();
-
-
+            String letterGrade = calculateGrade(lesson.getGrade());
+            weightedHundredScaleTotal += lesson.getGrade() * lesson.getCredits();
+            weightedGradePoints += lesson.getCredits() * gradePointFor(letterGrade);
+            totalCredits += lesson.getCredits();
         }
-        totalGrades[0] = totalGrade / credits;
-        totalGrades[1] = perHundred / credits;
 
+        results[0] = weightedGradePoints / totalCredits;
+        results[1] = weightedHundredScaleTotal / totalCredits;
+        return results;
+    }
 
+    private static double gradePointFor(String letterGrade) {
+        return switch (letterGrade) {
+            case "A1" -> 4.0;
+            case "A2" -> 3.75;
+            case "A3" -> 3.5;
+            case "B1" -> 3.25;
+            case "B2" -> 3.0;
+            case "B3" -> 2.75;
+            case "C1" -> 2.5;
+            case "C2" -> 2.25;
+            case "C3" -> 2.0;
+            case "D" -> 1.75;
+            default -> 0.0;
+        };
+    }
 
-        return totalGrades;
-
+    /**
+     * Backward-compatible wrapper kept for older call sites.
+     */
+    public static double[] Calculate(List<Lessons> lessons) {
+        return calculateTotals(lessons);
     }
 
     public static String calculateGrade(double numericGrade) {

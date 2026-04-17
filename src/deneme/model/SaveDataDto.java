@@ -1,6 +1,6 @@
 package deneme.model;
 
-import java.time.LocalDateTime;
+import com.google.gson.annotations.SerializedName;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,7 +20,8 @@ public class SaveDataDto {
         public String name;
         public double credits;
         public double grade;
-        public double numOfExams;
+        @SerializedName("numOfExams")
+        public double examCount;
         /** Human-readable exam weight summary; may be empty in legacy records. */
         public String examWeightsSummary;
     }

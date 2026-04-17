@@ -4,15 +4,15 @@ public class Lessons {
     private String name;
     private double credits;
     private double grade;
-    private double numOfExams;
+    private double examCount;
     /** Example: "30% · 30% · 40%" — shown in UI/PDF and persisted with the record. */
     private String examWeightsSummary = "";
 
-    public Lessons(String name, double credits, double grade,double numOfExams) {
+    public Lessons(String name, double credits, double grade, double examCount) {
         this.name = name;
         this.credits = credits;
         this.grade = grade;
-        this.numOfExams = numOfExams;
+        this.examCount = examCount;
 
     }
 
@@ -29,11 +29,19 @@ public class Lessons {
     }
 
     public double getNumOfExams() {
-        return numOfExams;
+        return examCount;
     }
 
     public void setNumOfExams(double numOfExams) {
-        this.numOfExams = numOfExams;
+        this.examCount = numOfExams;
+    }
+
+    public double getExamCount() {
+        return examCount;
+    }
+
+    public void setExamCount(double examCount) {
+        this.examCount = examCount;
     }
 
     public void setGrade(double grade) {
